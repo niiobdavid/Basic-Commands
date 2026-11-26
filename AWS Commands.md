@@ -479,7 +479,7 @@ Update Buildspec:
 artifacts:
   files:
     - target/nextwork-web-project.war
-    ```
+```
 scripts:
 ```bash
 #!/bin/bash
