@@ -356,6 +356,34 @@ codeartifact-nextwork-consumer-policy:
     ]
 }
 ```
+buildspec.yml:
+```bash
+version: 0.2
+
+phases:
+  install:
+    runtime-versions:
+      java: corretto8
+  pre_build:
+    commands:
+      - echo Logging in to AWS CodeArtifact...
+      - CODEARTIFACT_AUTH_TOKEN=`aws codeartifact get-authorization-token --domain nextwork --domain-owner <your_aws_account_id> --region us-east-2 --query authorizationToken --output text`
+      - export CODEARTIFACT_AUTH_TOKEN
+  build:
+    commands:
+      - echo Build started on `date`
+      - mvn clean install -s settings.xml
+  post_build:
+    commands:
+      - echo Build completed on `date`
+      - echo Packaging artifacts...
+      - mvn package -s settings.xml
+artifacts:
+  files:
+    - target/*.war
+  discard-paths: no
+```
+
 settings.xml:
 ```bash
 <settings>
@@ -390,6 +418,136 @@ aws codeartifact publish-package-version \
   --asset-name secret-mission.tar.gz \
   --asset-sha256 $ASSET_SHA256
 ```
+run-tests.sh:
+```bash
+#!/bin/bash
+
+echo "==== RUNNING SIMPLE TESTS ===="
+echo "Test 1: Checking project structure..."
+if [ -d "src" ]; then
+  echo "✅ PASS: src directory exists"
+else
+  echo "❌ FAIL: src directory not found"
+  exit 1
+fi
+
+echo "Test 2: Checking for web app files..."
+if [ -f "src/main/webapp/index.jsp" ]; then
+  echo "✅ PASS: index.jsp exists"
+else
+  echo "❌ FAIL: index.jsp not found"
+  exit 1
+fi
+
+echo "Test 3: Simple validation test..."
+echo "✅ PASS: This test always passes"
+
+echo "==== ALL TESTS PASSED ===="
+exit 0
+```
+Test Script Permissions:
+```bash
+chmod +x run-tests.sh
+```
+Run Test Script Locally:
+```bash
+./run-tests.sh
+```
+Verify Test Script Locally:
+```bash
+echo $?  # This will show the exit code (0 for success, non-zero for failure)
+```
+Update Buildspec:
+```bash
+  build:
+    commands:
+      - echo "====== BEGINNING TEST PHASE ======"
+      - echo "Running tests on `date`"
+      - chmod +x run-tests.sh
+      - ./run-tests.sh
+      - echo "====== TEST PHASE COMPLETE ======"
+      - echo "====== BEGINNING BUILD PHASE ======"
+      - echo "Build started on `date`"
+      - mvn -s settings.xml compile
+      - echo "====== BUILD PHASE COMPLETE ======"
+  
+  post_build:
+    commands:
+      - echo "Build completed on `date`"
+      - mvn -s settings.xml package
+
+artifacts:
+  files:
+    - target/nextwork-web-project.war
+    ```
+scripts:
+```bash
+#!/bin/bash
+sudo yum install tomcat -y
+sudo yum -y install httpd
+sudo cat << EOF > /etc/httpd/conf.d/tomcat_manager.conf
+<VirtualHost *:80>
+  ServerAdmin root@localhost
+  ServerName app.nextwork.com
+  DefaultType text/html
+  ProxyRequests off
+  ProxyPreserveHost On
+  ProxyPass / http://localhost:8080/nextwork-web-project/
+  ProxyPassReverse / http://localhost:8080/nextwork-web-project/
+</VirtualHost>
+EOF
+```
+start_server.sh:
+```bash
+#!/bin/bash
+sudo systemctl start tomcat.service
+sudo systemctl enable tomcat.service
+sudo systemctl start httpd.service
+sudo systemctl enable httpd.service
+```
+stop_server.sh:
+```bash
+#!/bin/bash
+isExistApp="$(pgrep httpd)"
+if [[ -n $isExistApp ]]; then
+sudo systemctl stop httpd.service
+fi
+isExistApp="$(pgrep tomcat)"
+if [[ -n $isExistApp ]]; then
+sudo systemctl stop tomcat.service
+fi
+```
+appspec.yml:
+```bash
+version: 0.0
+os: linux
+files:
+  - source: /target/nextwork-web-project.war
+    destination: /usr/share/tomcat/webapps/
+hooks:
+  BeforeInstall:
+    - location: scripts/install_dependencies.sh
+      timeout: 300
+      runas: root
+  ApplicationStart:
+    - location: scripts/start_server.sh
+      timeout: 300
+      runas: root
+  ApplicationStop:
+    - location: scripts/stop_server.sh
+      timeout: 300
+      runas: root
+```
+Update buildspec.yml:
+```bash
+artifacts:
+  files:
+    - target/nextwork-web-project.war
+    - appspec.yml
+    - scripts/**/*
+  discard-paths: no
+```
+
 
 # Deploying Kubernetes
 download, extract, and install eksctl:
