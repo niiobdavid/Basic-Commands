@@ -480,7 +480,7 @@ artifacts:
   files:
     - target/nextwork-web-project.war
 ```
-scripts:
+install_dependencies.sh:
 ```bash
 #!/bin/bash
 sudo yum install tomcat -y
